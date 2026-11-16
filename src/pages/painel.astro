@@ -1,0 +1,702 @@
+---
+// /painel: onde o Matheus cola o link, a foto e o nome e publica a oferta,
+// sem terminal. A página é estática; quem faz o trabalho é a API em
+// src/painel/ (só na Vercel). Fora da busca do Google e do sitemap.
+// Sem o Base.astro de propósito: aqui não entra a proteção de conteúdo
+// (copiar e colar é o trabalho desta página) nem os scripts da vitrine.
+import '@fontsource/archivo-black/latin-400.css';
+import '@fontsource/dm-sans/latin-400.css';
+import '@fontsource/dm-sans/latin-500.css';
+import '@fontsource/dm-sans/latin-700.css';
+import '../styles/global.css';
+import Logo from '../components/Logo.astro';
+import { CATEGORIA, CATEGORIAS } from '../lib/catalogo.mjs';
+import { site } from '../site.config';
+---
+
+<!doctype html>
+<html lang="pt-BR" class="pn">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Painel · {site.nome}</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#D62828" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="apple-mobile-web-app-title" content="Painel BDH" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  </head>
+  <body>
+    <header class="wrap pn-topo">
+      <a href="/" class="pn-topo__logo" target="_blank" rel="noopener"><Logo /></a>
+      <span class="pn-selo">Painel</span>
+      <button type="button" class="pn-link" id="sair" hidden>Sair</button>
+    </header>
+
+    <main class="wrap pn-main">
+      <p class="pn-carregando" id="carregando">Carregando…</p>
+
+      <!-- painel sem senha configurada na Vercel (ou fora da Vercel) -->
+      <section class="brick pn-card" id="tela-config" hidden>
+        <h1>Falta configurar</h1>
+        <p id="config-msg"></p>
+        <p class="muted">O passo a passo está no README do site, seção “Painel”.</p>
+      </section>
+
+      <!-- login -->
+      <form class="brick pn-card" id="tela-entrar" hidden>
+        <h1>Entrar</h1>
+        <div class="pn-campo">
+          <label for="senha">Senha do painel</label>
+          <input id="senha" type="password" autocomplete="current-password" required />
+        </div>
+        <p class="pn-erro" id="entrar-erro" role="alert" hidden></p>
+        <button class="btn btn--sm pn-verm" id="entrar">Entrar</button>
+      </form>
+
+      <div id="tela-painel" hidden>
+        <div id="avisos"></div>
+
+        <!-- depois de publicar -->
+        <section class="brick pn-card pn-res" id="resultado" hidden tabindex="-1">
+          <p class="pn-res__ok">✓ Oferta <span id="res-num"></span> publicada</p>
+          <p class="pn-res__nome" id="res-nome"></p>
+          <div class="pn-res__link">
+            <code id="res-link"></code>
+            <button type="button" class="pn-mini pn-mini--ouro" id="res-copiar">Copiar</button>
+          </div>
+          <p class="pn-res__status" id="res-status" aria-live="polite"></p>
+          <div class="pn-linha">
+            <a class="pn-mini" id="res-abrir" target="_blank" rel="noopener">Abrir página</a>
+            <button type="button" class="pn-mini" id="res-fechar">Fechar</button>
+          </div>
+        </section>
+
+        <form class="brick pn-card" id="form" novalidate>
+          <div class="pn-cab">
+            <h1>Nova oferta</h1>
+            <span class="pn-num" id="num" hidden></span>
+          </div>
+
+          <div class="pn-campo">
+            <label for="link">1. Link da loja</label>
+            <div class="pn-linha">
+              <input id="link" type="url" inputmode="url" autocomplete="off" placeholder="https://meli.la/..." />
+              <button type="button" class="pn-mini" id="colar-link">Colar</button>
+            </div>
+            <p class="pn-dica" id="link-info" aria-live="polite">Cole o link: o nome e a foto vêm sozinhos quando a loja deixa (Mercado Livre deixa).</p>
+          </div>
+
+          <div class="pn-campo">
+            <span class="pn-rot">2. Foto</span>
+            <div class="pn-foto" id="foto-area">
+              <div class="pn-foto__quadro">
+                <img id="foto-img" alt="Foto do produto" referrerpolicy="no-referrer" hidden />
+                <span id="foto-vazia">sem foto</span>
+              </div>
+              <div class="pn-foto__botoes">
+                <label class="pn-mini pn-mini--ouro">
+                  Escolher foto
+                  <input type="file" id="foto-arquivo" accept="image/*" class="sr" />
+                </label>
+                <button type="button" class="pn-mini" id="colar-foto">Colar imagem</button>
+                <button type="button" class="pn-mini" id="tirar-foto" hidden>Tirar</button>
+              </div>
+            </div>
+            <p class="pn-dica" id="foto-info" aria-live="polite">Pode arrastar a imagem aqui ou colar com Ctrl+V.</p>
+          </div>
+
+          <div class="pn-campo">
+            <label for="titulo">3. Nome do produto</label>
+            <input id="titulo" maxlength="120" autocomplete="off" placeholder="Ex.: Glaco Big 120ml Cristalizador de Vidros" />
+            <p class="pn-dica"><span id="titulo-conta">0</span>/120 · curto e legível, sem cor nem código da loja</p>
+          </div>
+
+          <fieldset class="pn-campo">
+            <legend>4. Categoria <span class="pn-dica" id="cat-dica"></span></legend>
+            <div class="pn-chips">
+              {
+                CATEGORIAS.map((c) => (
+                  <label class="pn-chip">
+                    <input type="radio" name="categoria" value={c} />
+                    <span>
+                      {CATEGORIA[c].emoji} {CATEGORIA[c].nome}
+                    </span>
+                  </label>
+                ))
+              }
+            </div>
+          </fieldset>
+
+          <details class="pn-mais" id="mais">
+            <summary>
+              Mais opções
+              <small>preço, cupom, vídeo, outra loja, destaque</small>
+            </summary>
+            <div class="pn-mais__corpo">
+
+            <div class="pn-campo">
+              <label for="rotulo">Texto do botão da loja</label>
+              <input id="rotulo" value="Link do achado" maxlength="60" />
+              <p class="pn-dica">Vira “Link do produto do vídeo” sozinho quando você põe o link de um vídeo.</p>
+            </div>
+
+            <div class="pn-campo">
+              <div class="pn-dois">
+                <div class="pn-campo">
+                  <label for="de">Preço “de”</label>
+                  <input id="de" inputmode="decimal" placeholder="199,90" />
+                </div>
+                <div class="pn-campo">
+                  <label for="por">Preço “por”</label>
+                  <input id="por" inputmode="decimal" placeholder="89,90" />
+                </div>
+              </div>
+              <p class="pn-dica">Vazio = a oferta vai sem preço.</p>
+            </div>
+
+            <div class="pn-campo">
+              <label for="cupom">Cupom</label>
+              <input id="cupom" autocapitalize="characters" autocomplete="off" maxlength="40" />
+            </div>
+
+            <div class="pn-campo">
+              <span class="pn-rot">Vídeo da oferta</span>
+              <input id="tiktok" type="url" inputmode="url" placeholder="Link do TikTok" aria-label="Link do vídeo no TikTok" />
+              <input id="youtube" type="url" inputmode="url" placeholder="Link do YouTube" aria-label="Link do vídeo no YouTube" />
+              <input id="instagram" type="url" inputmode="url" placeholder="Link do Instagram" aria-label="Link do vídeo no Instagram" />
+            </div>
+
+            <div class="pn-campo">
+              <span class="pn-rot">O mesmo produto em outra loja</span>
+              <div id="alts"></div>
+              <button type="button" class="pn-mini" id="add-alt">+ Adicionar link</button>
+            </div>
+
+            <div class="pn-campo">
+              <label for="nota">Nota curta</label>
+              <input id="nota" maxlength="280" placeholder="esquenta em 30s" />
+            </div>
+
+            <label class="pn-check">
+              <input type="checkbox" id="destaque" />
+              <span>⚡ Destaque do dia <small>tira o destaque que estiver no ar</small></span>
+            </label>
+            </div>
+          </details>
+
+          <p class="pn-erro" id="form-erro" role="alert" hidden></p>
+          <button class="btn pn-verm" id="publicar">Publicar oferta</button>
+        </form>
+
+        <section class="pn-lista">
+          <div class="pn-cab">
+            <h2>Ofertas</h2>
+            <button type="button" class="pn-link" id="recarregar">Atualizar</button>
+          </div>
+          <ol id="lista"></ol>
+          <button type="button" class="pn-mini" id="ver-todas" hidden>Ver todas</button>
+        </section>
+      </div>
+    </main>
+
+    <template id="tpl-alt">
+      <div class="pn-alt">
+        <input type="url" inputmode="url" placeholder="https://... (outra loja)" aria-label="Link em outra loja" data-campo="url" />
+        <input placeholder="Texto do botão (opcional)" aria-label="Texto do botão" maxlength="60" data-campo="rotulo" />
+        <button type="button" class="pn-link" data-remover>Tirar</button>
+      </div>
+    </template>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+      import '../scripts/painel';
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  /* o painel é ferramenta: aqui o texto se seleciona e o toque longo funciona */
+  html.pn {
+    -webkit-user-select: auto;
+    user-select: auto;
+    -webkit-touch-callout: default;
+  }
+  .pn body {
+    padding-bottom: 60px;
+  }
+  .pn .wrap {
+    max-width: 560px;
+  }
+  .pn-topo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-top: 18px;
+    padding-bottom: 14px;
+  }
+  .pn-topo__logo {
+    --logo: 22px;
+    text-decoration: none;
+  }
+  .pn-selo {
+    padding: 4px 9px 3px;
+    background: var(--ink);
+    color: #fff;
+    border-radius: 8px;
+    font: 400 12px/1.2 var(--display);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .pn-topo .pn-link {
+    margin-left: auto;
+  }
+  .pn-main {
+    display: grid;
+    gap: 22px;
+  }
+  .pn-carregando {
+    padding: 40px 0;
+    text-align: center;
+    color: var(--muted);
+  }
+  #tela-painel {
+    display: grid;
+    gap: 22px;
+  }
+  #tela-painel[hidden] {
+    display: none;
+  }
+
+  .pn-card {
+    display: grid;
+    gap: 18px;
+    padding: 20px 18px 22px;
+  }
+  .pn-card h1 {
+    font-size: 26px;
+  }
+  .pn-cab {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .pn-num {
+    padding: 6px 10px 5px;
+    background: var(--gold);
+    border: 3px solid var(--ink);
+    border-radius: 10px;
+    box-shadow: 0 3px 0 0 var(--ink);
+    font: 400 16px/1 var(--display);
+    rotate: 3deg;
+  }
+
+  /* ---------- campos ---------- */
+  .pn-campo {
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .pn-campo > label,
+  .pn-rot,
+  .pn-campo legend {
+    padding: 0;
+    font: 700 15px/1.3 var(--sans);
+  }
+  .pn-campo legend {
+    margin-bottom: 7px;
+  }
+  .pn input:not([type='radio'], [type='checkbox'], [type='file']) {
+    width: 100%;
+    min-width: 0;
+    min-height: 50px;
+    padding: 10px 13px;
+    background: var(--paper);
+    border: 3px solid var(--ink);
+    border-radius: 12px;
+    font: 500 16px/1.3 var(--sans); /* 16px: o iPhone não dá zoom ao tocar */
+  }
+  .pn input:focus-visible {
+    outline: 3px solid var(--blue);
+    outline-offset: 2px;
+  }
+  .pn input[aria-invalid='true'] {
+    border-color: var(--red);
+    background: #fff1f1;
+  }
+  #cupom {
+    text-transform: uppercase;
+  }
+  .pn-dica {
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .pn-dica.ok {
+    color: #11713a;
+    font-weight: 700;
+  }
+  .pn-dica.ruim {
+    color: #b3261e;
+    font-weight: 700;
+  }
+  .pn-linha {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .pn-linha > input {
+    flex: 1 1 200px;
+  }
+  .pn-dois {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  /* botões pequenos */
+  .pn-mini {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 8px 14px;
+    background: var(--paper);
+    border: 3px solid var(--ink);
+    border-radius: 12px;
+    box-shadow: 0 4px 0 0 var(--ink);
+    font: 700 15px/1.1 var(--sans);
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      transform 0.1s ease,
+      box-shadow 0.1s ease;
+  }
+  .pn-mini:active {
+    transform: translateY(4px);
+    box-shadow: 0 0 0 0 var(--ink);
+  }
+  .pn-mini:disabled {
+    opacity: 0.55;
+    cursor: wait;
+  }
+  .pn-mini--ouro {
+    background: var(--gold);
+  }
+  .pn-mini:focus-within {
+    outline: 3px solid var(--blue);
+    outline-offset: 2px;
+  }
+  .pn-link {
+    padding: 6px 4px;
+    background: none;
+    border: 0;
+    font: 700 15px/1.2 var(--sans);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .pn-verm {
+    background: var(--red-txt);
+    color: #fff;
+  }
+  .btn.pn-verm:disabled {
+    opacity: 0.7;
+    cursor: wait;
+  }
+
+  /* foto */
+  .pn-foto {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    padding: 10px;
+    border: 3px dashed var(--ink);
+    border-radius: 14px;
+    transition: background 0.15s ease;
+  }
+  .pn-foto.arrastando {
+    background: var(--mint);
+  }
+  .pn-foto__quadro {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 128px;
+    aspect-ratio: 1;
+    overflow: hidden;
+    background: #fff;
+    border: 3px solid var(--ink);
+    border-radius: 12px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  /* a foto inteira dentro do quadrado, seja ela alta ou larga */
+  .pn-foto__quadro img {
+    position: absolute;
+    inset: 6px;
+    width: calc(100% - 12px);
+    height: calc(100% - 12px);
+    object-fit: contain;
+  }
+  .pn-foto__botoes {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  /* categorias */
+  .pn-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .pn-chip input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .pn-chip span {
+    display: inline-block;
+    padding: 9px 12px;
+    background: var(--paper);
+    border: 3px solid var(--ink);
+    border-radius: 999px;
+    font: 700 15px/1.1 var(--sans);
+    cursor: pointer;
+  }
+  .pn-chip input:checked + span {
+    background: var(--ink);
+    color: #fff;
+  }
+  .pn-chip input:focus-visible + span {
+    outline: 3px solid var(--blue);
+    outline-offset: 2px;
+  }
+
+  /* mais opções */
+  .pn-mais {
+    border-top: 3px solid var(--ink);
+    padding-top: 14px;
+  }
+  .pn-mais summary {
+    font: 700 16px/1.3 var(--sans);
+    cursor: pointer;
+  }
+  .pn-mais summary small {
+    display: block;
+    color: var(--muted);
+    font-weight: 500;
+    font-size: 14px;
+  }
+  .pn-mais__corpo {
+    display: grid;
+    gap: 18px;
+    padding-top: 16px;
+  }
+  .pn-alt {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px 8px;
+    padding-bottom: 10px;
+    border-bottom: 2px dashed #cfc7b8;
+  }
+  .pn-alt [data-campo='url'] {
+    grid-column: 1 / -1;
+  }
+  #alts:empty {
+    display: none;
+  }
+  #alts {
+    display: grid;
+    gap: 10px;
+  }
+  .pn-check {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .pn-check input {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    accent-color: var(--red);
+  }
+  .pn-check small {
+    display: block;
+    font-weight: 500;
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  .pn-erro {
+    padding: 12px 14px;
+    background: #fff1f1;
+    border: 3px solid var(--red);
+    border-radius: 12px;
+    color: #8c1d18;
+    font-weight: 700;
+    white-space: pre-line;
+  }
+  .pn-aviso {
+    padding: 14px 16px;
+    background: #fff1f1;
+    border: 3px solid var(--ink);
+    border-radius: 14px;
+    box-shadow: 0 5px 0 0 var(--red);
+    font-weight: 500;
+  }
+  .pn-aviso b {
+    display: block;
+    margin-bottom: 4px;
+  }
+  .pn-aviso + .pn-aviso {
+    margin-top: 12px;
+  }
+
+  /* resultado */
+  .pn-res {
+    background: var(--mint);
+    box-shadow: 0 7px 0 0 var(--ink);
+    gap: 12px;
+  }
+  .pn-res:focus {
+    outline: none;
+  }
+  .pn-res__ok {
+    font: 400 24px/1.1 var(--display);
+  }
+  .pn-res__nome {
+    font-weight: 500;
+  }
+  .pn-res__link {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 6px 6px 6px 12px;
+    background: var(--paper);
+    border: 3px solid var(--ink);
+    border-radius: 12px;
+  }
+  .pn-res__link code {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font: 700 17px/1.2 var(--sans);
+    -webkit-user-select: all;
+    user-select: all;
+  }
+  .pn-res__status {
+    font-weight: 700;
+  }
+
+  /* lista */
+  .pn-lista {
+    display: grid;
+    gap: 12px;
+  }
+  .pn-lista h2 {
+    font-size: 24px;
+  }
+  #lista {
+    display: grid;
+    gap: 12px;
+  }
+  .pn-item {
+    display: grid;
+    grid-template-columns: 64px 1fr;
+    gap: 10px 12px;
+    padding: 12px;
+    background: var(--paper);
+    border: 3px solid var(--ink);
+    border-radius: 14px;
+  }
+  .pn-item.encerrada {
+    background: #efebe3;
+  }
+  .pn-item.encerrada img {
+    filter: grayscale(1);
+    opacity: 0.6;
+  }
+  .pn-item img,
+  .pn-item__sem {
+    width: 64px;
+    height: 64px;
+    object-fit: contain;
+    background: #fff;
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+  }
+  .pn-item__txt {
+    min-width: 0;
+  }
+  .pn-item__titulo {
+    font-weight: 700;
+    line-height: 1.3;
+  }
+  .pn-item__titulo b {
+    font-family: var(--display);
+    font-weight: 400;
+    margin-right: 4px;
+  }
+  .pn-item__meta {
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 13.5px;
+  }
+  .pn-selinho {
+    display: inline-block;
+    margin-left: 4px;
+    padding: 1px 7px;
+    border: 2px solid var(--ink);
+    border-radius: 999px;
+    font: 700 12px/1.4 var(--sans);
+    color: var(--ink);
+    vertical-align: 1px;
+  }
+  .pn-selinho--destaque {
+    background: var(--gold);
+  }
+  .pn-selinho--fim {
+    background: #ddd6c8;
+  }
+  .pn-item__acoes {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .pn-item__acoes .pn-mini {
+    flex: 1 1 auto;
+    min-height: 40px;
+    padding: 6px 8px;
+    border-width: 2px;
+    font-size: 13.5px;
+    box-shadow: 0 3px 0 0 var(--ink);
+  }
+
+  @media (max-width: 380px) {
+    .pn-foto {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .pn-foto__quadro {
+      width: 100%;
+      max-width: 220px;
+      margin: 0 auto;
+    }
+  }
+</style>

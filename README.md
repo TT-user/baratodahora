@@ -10,9 +10,10 @@ comprar na Shopee, no Mercado Livre ou na Amazon.
 - **Oferta encerrada**: a página continua no ar, sem link de loja, mostrando as que estão valendo.
 - **Grupo `/grupo`**: página para encher os grupos de WhatsApp. Sem cadastro: o botão leva direto
   ao grupo que ainda tem vaga (veja "Grupos de WhatsApp", abaixo).
+- **Painel `/painel`**: com senha, para publicar oferta pelo celular (veja "Painel", abaixo).
 
 Astro 7 + TypeScript, site estático. Sem React e sem Tailwind. O JavaScript da home tem ~6 KB
-(4 KB transferidos).
+(4 KB transferidos). A única parte que roda no servidor é a API do painel.
 
 ---
 
@@ -32,7 +33,26 @@ npm run dev        # http://localhost:4321
 
 ## Cadastrar uma oferta (todo dia)
 
-### Jeito 1: no Claude Code (o mais rápido)
+### Jeito 0: no painel (celular ou computador)
+
+Abra `baratodahora1.vercel.app/painel`, entre com a senha e:
+
+1. cole o link da loja: no Mercado Livre o nome e a foto vêm sozinhos (Shopee e Amazon
+   costumam esconder; aí é escolher a foto e escrever o nome);
+2. confira a foto (ou escolha, cole com Ctrl+V, arraste);
+3. encurte o nome se precisar e confira a categoria (o painel sugere uma);
+4. **Publicar**. O painel mostra o número e o link curto para copiar, e avisa quando a página
+   entrou no ar (cerca de 1 minuto).
+
+Em "Mais opções" ficam preço, cupom, links dos vídeos, a mesma oferta em outra loja, nota e
+destaque do dia. Sem preço, a oferta vai sem preço. Embaixo, a lista das ofertas com copiar link,
+destaque, encerrar e reabrir. Se o link já estiver em outra oferta, o painel pergunta antes.
+
+Por trás, é o mesmo que o terminal faz: o JSON e a foto (`public/ofertas/<n>.webp`, 800 px,
+fundo branco) entram num commit no `main` (`oferta #232: ...`) e a Vercel publica. Para ligar o
+painel pela primeira vez, veja "Painel: configurar", abaixo.
+
+### Jeito 1: no Claude Code
 
 Dentro desta pasta, escreva do seu jeito:
 
@@ -205,6 +225,33 @@ procura a oferta e redireciona do mesmo jeito.
    `/nova-oferta` devolve como link curto. Canonical, sitemap e prévias do WhatsApp já seguem
    sozinhos o domínio de produção que a Vercel informa no build.
 
+### Painel: configurar (uma vez)
+
+O painel grava as ofertas no GitHub; para isso precisa de duas variáveis na Vercel.
+
+1. **Token do GitHub** (deixa o painel fazer commit só neste repositório):
+   GitHub → foto do perfil → **Settings → Developer settings → Personal access tokens →
+   Fine-grained tokens → Generate new token**.
+   - Nome: `painel barato da hora`; validade: 1 ano (anote a data: quando vencer, o painel avisa
+     "token errado ou vencido" e é só gerar outro).
+   - **Repository access → Only select repositories →** este repositório.
+   - **Permissions → Repository permissions → Contents → Read and write**. Nada mais.
+   - **Generate token** e copie (começa com `github_pat_`; ele só aparece uma vez).
+2. **Na Vercel**: projeto → **Settings → Environment Variables**, adicione em *Production*:
+   - `GITHUB_TOKEN` = o token copiado;
+   - `PAINEL_SENHA` = uma senha longa só para o painel (não reaproveite a de outro lugar).
+3. **Deployments →** no último, **⋯ → Redeploy** (variável nova só vale depois de publicar de novo).
+4. Abra `/painel` e entre. Se algo estiver errado, o painel mostra um aviso vermelho dizendo o quê
+   (leitura do GitHub, gravação no GitHub ou processamento de fotos).
+
+Trocar a senha: mude `PAINEL_SENHA` na Vercel e faça o Redeploy (todo mundo que estava logado
+sai). Opcionais: `GITHUB_REPO` (`dono/nome`, se o repositório mudar de lugar), `GITHUB_RAMO`
+(padrão `main`), `PAINEL_SEGREDO` (troque para derrubar as sessões sem trocar a senha).
+
+No computador, `npm run dev` também liga a API do painel; ela usa as mesmas variáveis
+(`PAINEL_SENHA=... GITHUB_TOKEN=... npm run dev`). Cuidado: aí ela publica de verdade. O
+`npm run build` local continua estático, sem a API.
+
 ---
 
 ## Rastreio de cliques (preparado, desligado)
@@ -231,7 +278,9 @@ src/
   content/ofertas/*.json  uma oferta por arquivo
   content.config.ts       a coleção de ofertas
   lib/
-    oferta-schema.mjs     regras de uma oferta (usado pelo site e pelo script)
+    oferta-schema.mjs     regras de uma oferta (usado pelo site, pelo script e pelo painel)
+    oferta-arquivo.mjs    montar e escrever o JSON de uma oferta nova (script e painel)
+    foto-oferta.mjs       a foto 800 px de fundo branco (script e painel)
     catalogo.mjs          lojas, categorias, slug, miniaturas
     ofertas.ts            consultas, preço, desconto, relacionadas
     marca.mjs             texto na Anton → SVG (logo)
@@ -242,14 +291,16 @@ src/
     o/[slug].astro        página da oferta
     404.astro             404 que acha a oferta pelo número
     privacidade.astro
+    painel.astro          o /painel (a tela; o JS dela é scripts/painel.ts)
     busca.json.ts         índice da busca (baixa quando o navegador fica ocioso)
     og/[numero].jpg.ts    prévia 1200×630 de cada oferta
     og-home.png.ts        prévia da home
     sitemap.xml.ts, robots.txt.ts
-  scripts/                JavaScript do navegador (busca, cupom, CTA fixo)
+  scripts/                JavaScript do navegador (busca, cupom, CTA fixo, painel)
   styles/global.css       design system: tokens e componentes base
   dev/styleguide.astro    a página /styleguide
-integrations/             miniaturas no build, atalhos /231, styleguide só no dev
+  painel/                 API do painel (/api/painel/*): login, GitHub, nome e foto da loja
+integrations/             miniaturas no build, atalhos /231, styleguide só no dev, API do painel
 scripts/                  nova-oferta, encerrar-oferta, destaque, desenhos
 marca/                    banner e foto original da persona (não vai para o site)
 public/                   imagens servidas como estão

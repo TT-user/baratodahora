@@ -4,6 +4,7 @@ import { urlDoSite } from './src/site.config';
 import { atalhosPorNumero } from './integrations/ofertas-no-disco.mjs';
 import miniaturas from './integrations/miniaturas.mjs';
 import styleguide from './integrations/styleguide.mjs';
+import painel from './integrations/painel.mjs';
 
 export default defineConfig({
   site: urlDoSite,
@@ -17,10 +18,11 @@ export default defineConfig({
   },
   // /231 → /o/<slug>. Gerado a cada build a partir dos JSON das ofertas.
   redirects: atalhosPorNumero(),
-  integrations: [miniaturas(), styleguide()],
+  integrations: [miniaturas(), styleguide(), painel()],
   // Na Vercel (variável VERCEL=1, que ela mesma define no build) o adaptador
-  // transforma os atalhos /231 em 301 de verdade. Fora dela, o build é o
-  // estático puro em dist/, com páginas de redirecionamento.
-  adapter: process.env.VERCEL ? vercel() : undefined,
+  // transforma os atalhos /231 em 301 de verdade e a API do /painel numa
+  // função. Fora dela, o build é o estático puro em dist/, com páginas de
+  // redirecionamento.
+  adapter: process.env.VERCEL ? vercel({ maxDuration: 30 }) : undefined,
   devToolbar: { enabled: false },
 });

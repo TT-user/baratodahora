@@ -6,6 +6,7 @@ allowed-tools: Bash
 
 Encerre a oferta número: $ARGUMENTS
 
+0. `git pull --ff-only` (o /painel também faz commit no `main`; se falhar, pare e me diga o erro)
 1. `npm run encerrar-oferta -- <numero>`
    (para reabrir uma encerrada, eu escrevo "reabrir 231": aí use `-- <numero> --reabrir`)
 2. `npm run build`

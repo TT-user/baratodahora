@@ -24,9 +24,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
-import sharp from 'sharp';
 import { APELIDOS_LOJA, CATEGORIAS, LOJA, lojaPorUrl, slugify } from '../src/lib/catalogo.mjs';
-import { agoraBrasilia, dominio, gravar, lerTodas, PASTA, proximoNumero, RAIZ, validar } from './lib/ofertas-fs.mjs';
+import { prepararFoto } from '../src/lib/foto-oferta.mjs';
+import { lerPreco as preco, montarOferta } from '../src/lib/oferta-arquivo.mjs';
+import { dominio, gravar, lerTodas, PASTA, proximoNumero, RAIZ, validar } from './lib/ofertas-fs.mjs';
 
 const cor = {
   ok: (t) => `\x1b[32m${t}\x1b[0m`,
@@ -57,15 +58,6 @@ const pastaDoUsuario = process.env.INIT_CWD || process.cwd();
 /* ---------- utilitários ---------- */
 const reais = (v) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-function preco(texto) {
-  if (texto == null || String(texto).trim() === '') return undefined;
-  let t = String(texto).replace(/[^\d.,]/g, '');
-  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
-  const n = Number(t);
-  if (!Number.isFinite(n) || n <= 0) throw new Error(`preço inválido: "${texto}"`);
-  return Math.round(n * 100) / 100;
-}
-
 /** "ml=https://..." ou só a URL. Devolve { loja, url, rotulo }. */
 function lerLink(texto) {
   let [antes, rotulo] = String(texto).split('|');
@@ -92,21 +84,9 @@ async function lerImagem(origem) {
   return fs.readFileSync(caminho);
 }
 
-/** Quadrada, 800 px, fundo branco, produto ocupando o quadro. */
+/** Quadrada, 800 px, fundo branco (src/lib/foto-oferta.mjs, a mesma do /painel). */
 async function salvarImagem(buffer, destino) {
-  let base = sharp(buffer).rotate().flatten({ background: '#ffffff' });
-  try {
-    // corta a sobra branca em volta (fotos de loja costumam ter muita)
-    const aparado = await base.clone().trim({ background: '#ffffff', threshold: 12 }).toBuffer();
-    base = sharp(aparado);
-  } catch {
-    // imagem toda de uma cor só: segue sem aparar
-  }
-  await base
-    .resize(752, 752, { fit: 'contain', background: '#ffffff' })
-    .extend({ top: 24, bottom: 24, left: 24, right: 24, background: '#ffffff' })
-    .webp({ quality: 82 })
-    .toFile(destino);
+  fs.writeFileSync(destino, await prepararFoto(buffer));
 }
 
 /* ---------- perguntas ---------- */
@@ -166,37 +146,23 @@ async function main() {
   const nota = op.nota ?? (interativo ? await pergunta('Nota curta (opcional, ex.: "esquenta em 30s")') : undefined);
   const destaque = op.destaque ?? (interativo ? /^s/i.test((await pergunta('Destaque do dia? (s/N)')) ?? '') : false);
 
-  // slug único
-  const usados = new Set(lerTodas().map((o) => o.dados.slug || slugify(o.dados.titulo)));
-  let slug = op.slug || slugify(titulo);
-  if (usados.has(slug)) slug = `${slug}-${numero}`;
-
-  const { dia, dataHora } = agoraBrasilia();
-  const dados = {
+  // slug único; o resto das regras é o mesmo do /painel (src/lib/oferta-arquivo.mjs)
+  const dados = montarOferta({
     numero,
-    slug,
-    titulo: titulo.trim(),
-    imagem: `/ofertas/${numero}.webp`,
+    titulo,
     categoria,
+    principal,
+    alternativas,
     precoDe,
     precoPor,
-    precoVistoEm: precoPor ? dia : undefined,
-    cupom: cupom?.trim() || undefined,
-    links: [
-      { loja: principal.loja, url: principal.url, tipo: 'principal', rotulo: principal.rotulo ?? 'Link do produto do vídeo' },
-      ...alternativas.map((l) => ({
-        loja: l.loja,
-        url: l.url,
-        tipo: 'alternativa',
-        rotulo: l.rotulo ?? `Opção ${LOJA[l.loja].prep} ${LOJA[l.loja].nome}`,
-      })),
-    ],
+    cupom,
     videos,
-    publicadoEm: dataHora,
-    ativo: true,
-    destaque: !!destaque,
-    nota: nota?.trim() || undefined,
-  };
+    nota,
+    destaque,
+    slug: op.slug,
+    slugsUsados: new Set(lerTodas().map((o) => o.dados.slug || slugify(o.dados.titulo))),
+  });
+  const { slug } = dados;
 
   if (lerTodas().some((o) => Number(o.dados.numero) === numero)) {
     throw new Error(`já existe oferta #${numero}`);

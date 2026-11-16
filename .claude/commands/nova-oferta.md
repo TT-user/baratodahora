@@ -36,8 +36,12 @@ Não invente preço, cupom nem link. Preço não é dado que falta: sem ele, sig
 ## 2. Cadastre
 
 ```
+git pull --ff-only
 npm run nova-oferta -- <argumentos> --sim
 ```
+
+O `git pull` traz o que eu publiquei pelo /painel (ele faz commit direto no `main`); sem ele o
+script pega um número que já foi usado. Se o pull falhar, pare e me diga o erro.
 
 Se o script recusar (link inválido, categoria errada), corrija o argumento se o erro for de
 leitura do meu texto; se for dado meu (link quebrado), me pergunte.

@@ -21,8 +21,15 @@ O README explica tudo para humanos; aqui ficam as regras para quem mexe no códi
   (F12, Ctrl+Shift+I/J/C, Ctrl+U, Ctrl+S) em `src/scripts/protecao.ts`, carregado pelo `Base`.
   Campos continuam editáveis e copiar link/cupom passa pelo `copiar()` do `comum.ts`, nunca por
   seleção. Não impede inspeção de verdade (menu do navegador, JS desligado, curl): não prometa isso.
-- **As regras de uma oferta** moram em `src/lib/oferta-schema.mjs`, usado pelo site e pelo script.
-  Mudou uma regra, ela vale para os dois.
+- **As regras de uma oferta** moram em `src/lib/oferta-schema.mjs`, usado pelo site, pelo script e
+  pelo painel. Montar o JSON, formatá-lo e a foto 800 px ficam em `src/lib/oferta-arquivo.mjs` e
+  `src/lib/foto-oferta.mjs`, também compartilhados: não duplique essa lógica no script nem no painel.
+- **Painel `/painel`** (pedido de 16/11/2026): o Matheus publica sozinho pelo celular. A página é
+  estática (`src/pages/painel.astro` + `src/scripts/painel.ts`, sem `Base` nem proteção de
+  conteúdo); a API em `src/painel/` só existe na Vercel e no `dev` (`integrations/painel.mjs`,
+  `prerender: false`), e grava um commit no `main` pela API do GitHub (`GITHUB_TOKEN` e
+  `PAINEL_SENHA` nas variáveis da Vercel; ver README). Um commit do painel aparece no `git log`
+  como `oferta #<n>: ...`: dê `git pull` antes de mexer em ofertas pelo terminal.
 - **Cores e componentes base** em `src/styles/global.css`. Texto branco só sobre `--red-txt`,
   `--orange-txt`, `--magalu` ou `--ali` (passam no contraste AA); sobre `--shopee` só em texto
   grande de botão (o `.btn` usa a Archivo Black registrada como 900).
